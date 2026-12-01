@@ -130,6 +130,14 @@ On a phone the bar at the bottom has the things you use most:
 
 Tips:
 
+- **Upcoming**: anything dated after today (a scheduled payment, a card
+  bill logged on its due date) sits in its own **Upcoming** box at the top
+  of Activity and Daily expenses, soonest first. It counts toward nothing
+  (spending, budgets, reports) until its day comes.
+- **Card bills aren't spending**: a purchase on a card counts once, on the
+  day you made it. The bill that pays for it is not counted again. The real
+  payment from your bank is a "Credit card payment" transfer, and a bill you
+  log yourself under **One-off** is shown but marked "not counted".
 - Tap a category on Home to see exactly what it counted.
 - **Heads up** on Home flags categories over budget and unusually big
   expenses from the last week.

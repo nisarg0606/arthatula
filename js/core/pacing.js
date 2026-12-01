@@ -28,7 +28,7 @@ export function categoryPacing(state, monthKey, todayIso) {
   var month = ((state && state.months) || []).filter(function (x) { return x.monthKey === monthKey; })[0] || {};
   var spent = {}, items = {};
   ((state && state.dailyExpenses) || []).forEach(function (e) {
-    if (!isSpending(e) || e.date.slice(0, 7) !== monthKey) return;
+    if (!isSpending(e, today) || e.date.slice(0, 7) !== monthKey) return;
     var f = CATEGORY_TO_FIELD[e.category] || "otherExpenses";
     spent[f] = (spent[f] || 0) + expenseShare(e);
     (items[f] = items[f] || []).push(e);

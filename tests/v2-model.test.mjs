@@ -15,7 +15,8 @@ import { onRequestPost as cardsPost } from "../functions/api/cards.js";
 import { upsertBankData, setBankReview, patchActual, patchState } from "../functions/api/budget.js";
 import { ensureV2, scope, ensureOwner, OWNER_ID } from "../functions/api/_v2db.js";
 import { mirrorV1, compareTotals } from "../functions/api/_v2mirror.js";
-import { loadTransactions, loadAccounts, loadBudgets, loadCategories } from "../functions/api/_v2store.js";
+import { loadTransactions, loadAccounts, loadBudgets, loadCategories, categoryIndex } from "../functions/api/_v2store.js";
+import { summarize } from "../js/core/v2/money.js";
 
 const env = { DB: new FakeD1() };
 const token = await setupTestAuth(env);
@@ -61,6 +62,8 @@ await add({ date: "2026-11-02", description: "Dinner with friends", amount: 120,
 const rent = await add({ date: "2026-11-01", description: "Rent", amount: 1100, category: "Rent" });
 await add({ date: "2026-11-15", description: "Gas station", amount: 45.1, category: "Fuel/Transport" });
 await add({ date: "2027-01-05", description: "Mystery", amount: 9.99, category: "Misc/Other" });
+/* A pre-logged card bill: the payment of purchases already logged. */
+await add({ date: "2026-11-21", description: "Test Card bill — due Nov 21", amount: 250, category: "One-off" });
 /* Bank: a posted paycheck (income), a repayment, a card payment, an
    ignored transfer, an unreviewed inflow, a pending charge, and the bank
    side of an expense (linked, so never doubled). */
@@ -106,7 +109,7 @@ for (const m of gate.months) {
 }
 assert.ok(gate.match);
 const nov = gate.months.find((m) => m.month === "2026-11");
-assert.equal(nov.v2SpendingCents, 110000 + 4000 + 4510, "Nov spending = rent + my share of dinner + gas");
+assert.equal(nov.v2SpendingCents, 110000 + 4000 + 4510 + 25000, "Nov spending = rent + my share of dinner + gas (+ the card bill the classic actuals book under oneOffs)");
 assert.equal(nov.v2IncomeCents, 205000 + 205000, "Nov income = typed take-home + reviewed paycheck");
 
 const me = scope(env.DB, OWNER_ID);
@@ -119,6 +122,13 @@ assert.ok(!byExt["bank:b_pend"], "pending bank rows are not mirrored");
 assert.equal(byExt["exp:" + rent.id].accountId !== null, true, "expense linked to its bank account");
 const before = txs.find((t) => t.merchant === "Before baseline lunch");
 assert.ok(!before.excludeReports, "pre-baseline spending counts in reports as history");
+const bill = txs.find((t) => t.merchant === "Test Card bill — due Nov 21");
+assert.ok(bill && bill.excludeReports, "a classic One-off card bill is copied but not counted");
+{
+  const novCopied = txs.filter((t) => t.date.startsWith("2026-11") && t.source === "v1exp" && t.date >= "2026-10-26");
+  assert.equal(summarize(novCopied, categoryIndex((await loadCategories(me)).categories)).spendingCents, 110000 + 4000 + 4510,
+    "in v2's own totals the card bill is left out: its purchases already counted");
+}
 const tj = txs.find((t) => t.merchant === "Corner Market");
 const accounts = await loadAccounts(me);
 assert.equal(accounts.find((a) => a.id === tj.accountId).name, "Test Card", "card tag becomes the card account");

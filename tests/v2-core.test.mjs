@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import {
   summarize, cashFlow, budgetMonth, forecast, netWorthSeries, ruleMatches, applyRules, merchantKey,
-  detectRecurring, upcoming, goalProgress, addMonths, monthRange, reportLines, addDays, largeExpenses
+  detectRecurring, upcoming, goalProgress, addMonths, monthRange, reportLines, addDays, largeExpenses, countedBy
 } from "../js/core/v2/money.js";
 
 const cats = {
@@ -17,6 +17,14 @@ const cats = {
   fun: { kind: "expense" }, xfer: { kind: "transfer" }, oneoff: { kind: "expense" }
 };
 const tx = (date, amountCents, categoryId, extra) => Object.assign({ date, amountCents, categoryId, myShareCents: null, splits: [] }, extra || {});
+
+/* ---- countedBy: rows dated after today count nowhere yet ---- */
+{
+  const list = [tx("2026-12-01", -1000, "food"), tx("2026-12-21", -160841, "oneoff")];
+  assert.deepEqual(countedBy(list, "2026-12-01").map((t) => t.date), ["2026-12-01"]);
+  assert.equal(countedBy(list).length, 2, "no today: every row counts");
+  assert.equal(summarize(countedBy(list, "2026-12-01"), cats).spendingCents, 1000);
+}
 
 /* ---- dates ---- */
 assert.equal(addMonths("2026-11", 2), "2027-01");

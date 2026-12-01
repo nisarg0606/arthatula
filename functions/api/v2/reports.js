@@ -13,7 +13,7 @@
  */
 import { handleV2, HttpError, cleanMonth } from "../_v2http.js";
 import { loadTransactions, loadCategories, loadBudgets, loadAccounts, categoryIndex } from "../_v2store.js";
-import { summarize, cashFlow, forecast, budgetMonth, monthRange, monthOf, addDays, netWorthSeries, upcoming, isLiability, largeExpenses } from "../../../js/core/v2/money.js";
+import { summarize, cashFlow, countedBy, forecast, budgetMonth, monthRange, monthOf, addDays, netWorthSeries, upcoming, isLiability, largeExpenses } from "../../../js/core/v2/money.js";
 import { recurringItems } from "./recurring.js";
 
 function today() { return new Date().toISOString().slice(0, 10); }
@@ -32,7 +32,7 @@ export const onRequestGet = (context) => handleV2(context, async ({ s, url }) =>
     if (from > to) throw new HttpError(400, "from is after to.");
     if (monthRange(from, to).length > 60) throw new HttpError(400, "At most 60 months.");
     const txs = await loadTransactions(s, { from: from + "-01", to: to + "-31" });
-    return Object.assign({ from, to }, cashFlow(txs, idx, from, to));
+    return Object.assign({ from, to }, cashFlow(countedBy(txs, today()), idx, from, to));
   }
   if (kind === "forecast") {
     const count = Math.min(Math.max(parseInt(url.searchParams.get("months") || "12", 10) || 12, 1), 36);
@@ -49,9 +49,11 @@ export const onRequestGet = (context) => handleV2(context, async ({ s, url }) =>
     const month = url.searchParams.get("month") ? cleanMonth(url.searchParams.get("month")) : monthOf(today());
     const [accounts, txAll, budgets, snapRows] = await Promise.all([loadAccounts(s), loadTransactions(s), loadBudgets(s),
       s.all("SELECT account_id, date, balance_cents FROM balance_snapshots WHERE owner_id = ?1")]);
-    const monthTx = txAll.filter((t) => monthOf(t.date) === month);
+    /* Upcoming rows (dated after today) count in no total until their day. */
+    const counted = countedBy(txAll, today());
+    const monthTx = counted.filter((t) => monthOf(t.date) === month);
     const sum = summarize(monthTx, idx);
-    const budget = budgetMonth(month, budgets, txAll, idx);
+    const budget = budgetMonth(month, budgets, counted, idx);
     const acctIdx = {};
     accounts.forEach((a) => { acctIdx[a.id] = a; });
     const snaps = snapRows.map((r) => ({ accountId: r.account_id, date: r.date, balanceCents: r.balance_cents }));

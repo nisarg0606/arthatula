@@ -50,14 +50,30 @@ export function dailyRollupByMonth(state) {
    so their totals agree. The baseline date only matters for the
    balance, so pre-baseline purchases still count as spending. */
 
-export function isSpending(e) {
-  return !!e && typeof e.date === "string" && e.category !== "One-off";
+export function isSpending(e, today) {
+  return !!e && typeof e.date === "string" && e.category !== "One-off" && !isUpcoming(e, today);
 }
 
-export function spentInMonth(state, monthKey) {
+/* Upcoming: dated after today (YYYY-MM-DD, the owner's local day). A
+   row with a known future date (a scheduled payment, a bill that is
+   due later) is a plan, not money spent yet: the Daily tab lists it
+   under Upcoming and nothing counts it until its day comes. Without a
+   today nothing is upcoming, so callers that don't pass one keep the
+   old behaviour. */
+export function isUpcoming(e, today) {
+  return !!e && !!today && typeof e.date === "string" && e.date > String(today).slice(0, 10);
+}
+
+/* A pre-logged card-bill settlement (see isSpending): shown in the
+   log, never counted. */
+export function isCardBill(e) {
+  return !!e && e.category === "One-off";
+}
+
+export function spentInMonth(state, monthKey, today) {
   var total = 0;
   ((state && state.dailyExpenses) || []).forEach(function (e) {
-    if (!isSpending(e) || e.date.slice(0, 7) !== monthKey) return;
+    if (!isSpending(e, today) || e.date.slice(0, 7) !== monthKey) return;
     total += expenseShare(e);
   });
   /* A feed-claimed month adds the bank feed's spending (the same sum

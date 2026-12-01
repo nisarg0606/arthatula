@@ -6,7 +6,7 @@ import { feedChartData, feedItems } from "../core/feedchart.js";
 import { fmtDate } from "./cards.js";
 import { app, els } from "./context.js";
 import { withIcon } from "../core/categories.js";
-import { categoryColor } from "./daily.js";
+import { categoryColor, todayLocal } from "./daily.js";
 import { getMonth, monthLabel, selectMonth } from "./editor.js";
 import { showTransactions } from "./popup.js";
 
@@ -256,7 +256,7 @@ export function renderCharts(cmp) {
   var catTotals = {};
   if (modeSel === "actual") {
     (app.state.dailyExpenses || []).forEach(function (e) {
-      if (isSpending(e) && String(e.date).slice(0, 7) === app.selectedKey) {
+      if (isSpending(e, todayLocal()) && String(e.date).slice(0, 7) === app.selectedKey) {
         /* Actuals are share-based, like the rollup: a shared expense
            counts only his portion here too. */
         catTotals[e.category] = Math.round(((catTotals[e.category] || 0) + expenseShare(e)) * 100) / 100;
@@ -302,7 +302,7 @@ export function renderCharts(cmp) {
       /* Tap a slice or a legend item to see the transactions behind it. */
       var showCat = function (cat) {
         showTransactions(cat + " · " + monthLabel(app.selectedKey), (app.state.dailyExpenses || []).filter(function (e) {
-          return isSpending(e) && e.category === cat && String(e.date).slice(0, 7) === app.selectedKey;
+          return isSpending(e, todayLocal()) && e.category === cat && String(e.date).slice(0, 7) === app.selectedKey;
         }).concat(feedList.filter(function (e) { return e.category === cat; })));
       };
       doughOpts.onClick = function (evt, elements) { if (elements.length) showCat(catLabels[elements[0].index]); };
@@ -334,7 +334,7 @@ export function renderCharts(cmp) {
   for (var d = 0; d < daysIn; d++) perDay.push(0);
   var anyDaily = false;
   (app.state.dailyExpenses || []).forEach(function (e) {
-    if (!isSpending(e) || String(e.date).slice(0, 7) !== app.selectedKey) return;
+    if (!isSpending(e, todayLocal()) || String(e.date).slice(0, 7) !== app.selectedKey) return;
     var day = Number(String(e.date).slice(8, 10));
     if (day >= 1 && day <= daysIn) { perDay[day - 1] = Math.round((perDay[day - 1] + expenseShare(e)) * 100) / 100; anyDaily = true; }
   });
@@ -370,7 +370,7 @@ export function renderCharts(cmp) {
       if (!elements.length) return;
       var dayKey = app.selectedKey + "-" + String(elements[0].index + 1).padStart(2, "0");
       showTransactions(fmtDate(dayKey), (app.state.dailyExpenses || []).filter(function (e) {
-        return isSpending(e) && e.date === dayKey;
+        return isSpending(e, todayLocal()) && e.date === dayKey;
       }).concat(feedList.filter(function (e) { return e.date === dayKey; })));
     };
     dailyOpts.onHover = function (evt, elements) { evt.native.target.style.cursor = elements.length ? "pointer" : ""; };

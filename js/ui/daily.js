@@ -3,7 +3,7 @@ import { DAILY_CATEGORIES, CATEGORY_ICONS, categorizeByRulesJs, withIcon } from 
 import { CAL_MONTHS_SHORT, formatDateLabel } from "../core/dates.js";
 import { fmt } from "../core/format.js";
 import { sanitizeState, toNumber } from "../core/plan.js";
-import { expenseShare, sanitizeMyShare } from "../core/spending.js";
+import { expenseShare, sanitizeMyShare, isSpending, isUpcoming, isCardBill } from "../core/spending.js";
 import { bankTxCandidates, fillCardSelect, linkBankTx } from "./banklink.js";
 import { fmtDate, renderCards } from "./cards.js";
 import { DOUGHNUT_COLORS } from "./charts.js";
@@ -61,14 +61,20 @@ function renderDailyNow() {
     });
   }
   if (els.expCard) fillCardSelect(els.expCard, els.expCard.value || "");
-  var list = (app.state.dailyExpenses || []).slice().sort(function (a, b) {
+  var today = todayLocal();
+  var all = (app.state.dailyExpenses || []).slice().sort(function (a, b) {
     return a.date < b.date ? 1 : a.date > b.date ? -1 : (b.id || 0) - (a.id || 0);
   });
+  /* Rows dated after today go to Upcoming (soonest first), not the log. */
+  var upcoming = all.filter(function (e) { return isUpcoming(e, today); }).reverse();
+  var list = all.filter(function (e) { return !isUpcoming(e, today); });
   /* Rows rebuild after every edit: keep the ones that were expanded open. */
   var openIds = [].map.call(els.expenseList.querySelectorAll("details.tx[open]"), function (d) { return d.dataset.id; });
   els.expenseList.innerHTML = "";
   renderReview();
+  if (!(app.dailyPage > 1)) renderUpcoming(upcoming, openIds);
   if (!list.length) {
+    if (upcoming.length) return;
     var p = document.createElement("p");
     p.className = "hint";
     p.textContent = "No daily expenses yet. Add your first one above — it will roll up into that month's actuals.";
@@ -82,7 +88,8 @@ function renderDailyNow() {
      the monthly rollup produces. */
   var monthTotal = {}, dayTotal = {};
   list.forEach(function (e) {
-    var v = expenseShare(e), mk = String(e.date).slice(0, 7);
+    /* Card bills stay in the log but count nowhere (see isSpending). */
+    var v = isSpending(e, today) ? expenseShare(e) : 0, mk = String(e.date).slice(0, 7);
     monthTotal[mk] = (monthTotal[mk] || 0) + v;
     dayTotal[e.date] = (dayTotal[e.date] || 0) + v;
   });
@@ -126,6 +133,39 @@ function renderDailyNow() {
   if (pages) els.expenseList.appendChild(pages);
 }
 
+/* Upcoming: rows dated after today (scheduled payments, card bills due
+   later). They are listed here, soonest first, and count toward nothing
+   until their day comes. */
+function renderUpcoming(items, openIds) {
+  if (!items.length) return;
+  var box = document.createElement("section");
+  box.className = "upcoming-section";
+  box.id = "upcomingList";
+  var head = document.createElement("div");
+  head.className = "month-head";
+  var title = document.createElement("h3");
+  title.className = "month-total";
+  title.textContent = "Upcoming";
+  var meta = document.createElement("span");
+  meta.className = "month-sum";
+  meta.textContent = items.length === 1 ? "1 scheduled" : items.length + " scheduled";
+  head.appendChild(title); head.appendChild(meta);
+  var note = document.createElement("p");
+  note.className = "hint upcoming-note";
+  note.textContent = "Dated after today, so not counted yet. Card bills never count as spending: the purchases they pay for already did.";
+  box.appendChild(head); box.appendChild(note);
+  var group = document.createElement("div");
+  group.className = "tx-group";
+  items.forEach(function (e) {
+    var row = expenseRow(e, openIds.indexOf(String(e.id)) !== -1);
+    var when = row.querySelector(".tx-sub");
+    if (when) when.textContent = formatDateLabel(e.date).replace(/, \d{4}$/, "") + " · " + when.textContent;
+    group.appendChild(row);
+  });
+  box.appendChild(group);
+  els.expenseList.appendChild(box);
+}
+
 export function longMonth(mk) {
   var d = new Date(mk + "-15T12:00:00");
   return isNaN(d.getTime()) ? mk : CAL_MONTHS_SHORT[d.getMonth()] + " " + d.getFullYear();
@@ -145,7 +185,8 @@ export function renderDailySummary(list) {
   var nowKey = now.getFullYear() + "-" + String(now.getMonth() + 1).padStart(2, "0");
   var keys = list.map(function (e) { return String(e.date).slice(0, 7); });
   var mk = keys.indexOf(nowKey) !== -1 ? nowKey : keys[0];
-  var items = list.filter(function (e) { return String(e.date).slice(0, 7) === mk; });
+  var today = todayLocal();
+  var items = list.filter(function (e) { return String(e.date).slice(0, 7) === mk && isSpending(e, today); });
   var total = 0, byCat = {};
   items.forEach(function (e) { var v = expenseShare(e); total += v; byCat[e.category] = (byCat[e.category] || 0) + v; });
   var daysIn = new Date(Number(mk.slice(0, 4)), Number(mk.slice(5, 7)), 0).getDate();
@@ -187,7 +228,8 @@ export function expenseRow(e, open) {
     var sub = document.createElement("span");
     sub.className = "tx-sub";
     sub.textContent = (e.category || "Misc/Other") + (e.card ? " · " + e.card : "") + (e.bankTxId ? " · linked to bank" : "") +
-      (e.pendingTxId && !e.pendingSettled ? " · counted from pending" : "");
+      (e.pendingTxId && !e.pendingSettled ? " · counted from pending" : "") +
+      (isCardBill(e) ? " · card bill, not counted" : "");
     text.appendChild(desc); text.appendChild(sub);
     if (e.note) {
       var noteLine = document.createElement("span");

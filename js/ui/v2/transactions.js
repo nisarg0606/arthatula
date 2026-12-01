@@ -12,7 +12,7 @@ import { openCsvImport, openSimplefin } from "./bankimport.js";
 import { renderPending } from "../pending.js";
 import { paintSync } from "../sync.js";
 
-const state = { q: "", accountId: "", categoryId: "", month: "", review: false, auto: false, hidden: false, page: 1, list: [], total: 0 };
+const state = { q: "", accountId: "", categoryId: "", month: "", review: false, auto: false, hidden: false, page: 1, list: [], total: 0, upcoming: [] };
 let root = null, listEl = null, countEl = null;
 
 /* Jump here from another screen with a filter already set. */
@@ -37,17 +37,37 @@ function bankBits() {
   ];
 }
 
-function query() {
+/* The day after an ISO date. */
+function nextDay(iso) {
+  const d = new Date(iso + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/* The plain feed splits by date: rows dated after today (a bill due
+   later, a scheduled payment) are Upcoming, listed apart and counted
+   nowhere until their day; the list below holds today and earlier.
+   The To review / AI-checked / Hidden queues keep every date. */
+function splitsUpcoming() { return !state.review && !state.auto && !state.hidden; }
+
+function query(upcoming) {
   const p = new URLSearchParams();
   if (state.q) p.set("q", state.q);
   if (state.accountId) p.set("accountId", state.accountId);
   if (state.categoryId) p.set("categoryId", state.categoryId);
-  if (state.month) { p.set("from", state.month + "-01"); p.set("to", state.month + "-31"); }
+  let from = state.month ? state.month + "-01" : "", to = state.month ? state.month + "-31" : "";
+  if (splitsUpcoming()) {
+    const today = todayIso();
+    if (upcoming) { if (!from || from <= today) from = nextDay(today); }
+    else if (!to || to > today) to = today;
+  }
+  if (from) p.set("from", from);
+  if (to) p.set("to", to);
   if (state.review) p.set("review", "1");
   if (state.auto) p.set("auto", "1");
   if (state.hidden) p.set("hidden", "only");
-  p.set("limit", String(PAGE_SIZE));
-  p.set("offset", String((state.page - 1) * PAGE_SIZE));
+  p.set("limit", String(upcoming ? 100 : PAGE_SIZE));
+  p.set("offset", String(upcoming ? 0 : (state.page - 1) * PAGE_SIZE));
   return "transactions?" + p.toString();
 }
 
@@ -56,8 +76,12 @@ function query() {
    position stays put (see ../scroll.js). */
 function load() {
   if (!listEl.firstChild) loading(listEl);
-  return api("GET", query()).then(function (r) {
+  const upcoming = splitsUpcoming() ? api("GET", query(true)) : Promise.resolve({ transactions: [] });
+  return Promise.all([api("GET", query()), upcoming]).then(function (both) {
+    const r = both[0];
     state.list = r.transactions; state.total = r.total;
+    /* Soonest first. */
+    state.upcoming = both[1].transactions.slice().reverse();
     /* The list got shorter (reviewed, deleted): step back to its last page. */
     const last = clampPage(state.page, r.total);
     if (last !== state.page) { state.page = last; return load(); }
@@ -104,6 +128,27 @@ function markAllReviewed() {
     .then(load, function (e) { window.alert("Couldn't mark them reviewed: " + e.message); load(); });
 }
 
+/* Upcoming: rows dated after today, soonest first. Not counted in
+   spending, budgets or reports until their day comes. */
+function upcomingBox() {
+  const n = state.upcoming.length;
+  const box = h("section", { class: "v2-upcoming", attrs: { id: "v2Upcoming", "aria-label": "Upcoming" } },
+    h("div", { class: "pending-head" },
+      h("h3", { class: "pending-title", text: "Upcoming" }),
+      h("span", { class: "pending-meta", text: n === 1 ? "1 scheduled" : n + " scheduled" })),
+    h("p", { class: "pending-note", text: "Dated after today, so not counted yet. Card bills never count as spending: the purchases they pay for already did." }));
+  let day = null, group = null;
+  state.upcoming.forEach(function (t) {
+    if (t.date !== day) {
+      day = t.date;
+      group = h("div", { class: "v2-tx-day" }, h("h3", { class: "v2-day-head", text: dayLabel(day) }));
+      box.appendChild(group);
+    }
+    group.appendChild(txRow(t));
+  });
+  return box;
+}
+
 function drawList() {
   clear(listEl);
   countEl.textContent = state.total === 1 ? "1 transaction" : state.total + " transactions";
@@ -118,7 +163,9 @@ function drawList() {
   if (state.auto && state.total > 0) {
     listEl.appendChild(h("p", { class: "hint v2-bulk", text: "These were taken off To review because they match what you did before. They are counted. Open one and choose \u201cNot right\u201d if it isn\u2019t." }));
   }
+  if (state.upcoming.length && state.page === 1) listEl.appendChild(upcomingBox());
   if (!state.list.length) {
+    if (state.upcoming.length) return;
     listEl.appendChild(emptyState(state.review ? "Nothing to review — every transaction has a category." : state.auto ? "Nothing here: the AI hasn't taken anything off To review." : state.hidden ? "Nothing hidden: transactions you hide will show up here." : "No transactions match."));
     return;
   }
