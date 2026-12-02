@@ -157,6 +157,14 @@ assert.equal(app.spentInMonth(sp, "2026-10"), Math.round((app.spentInMonth({ dai
 assert.equal(app.isSpending({ date: "2026-11-21", category: "One-off", amount: 999.9 }), false, "card bills are not spending");
 assert.equal(app.isSpending({ date: "2026-11-02", category: "Rent", amount: 400 }), true);
 assert.equal(app.spentInMonth(sp, "2026-12"), 0, "a month with no entries spends 0");
+/* Upcoming: a row dated after today is a plan, not spending yet. */
+assert.equal(app.isUpcoming({ date: "2026-12-21", category: "Rent" }, "2026-12-01"), true);
+assert.equal(app.isUpcoming({ date: "2026-12-01", category: "Rent" }, "2026-12-01"), false, "today itself is not upcoming");
+assert.equal(app.isUpcoming({ date: "2026-12-21", category: "Rent" }), false, "no today: nothing is upcoming");
+assert.equal(app.isSpending({ date: "2026-11-25", category: "Rent", amount: 1 }, "2026-11-20"), false, "a future-dated row is not spending yet");
+assert.equal(app.spentInMonth(sp, "2026-11", "2026-11-04"), 100 + 400,
+  "spent so far on Nov 4 leaves out the Nov 10 dinner (dated after today)");
+assert.equal(app.isCardBill({ category: "One-off" }), true);
 
 // ---- Pending preview: still-settling charges, shown but never counted ----
 // pendingInMonth sums the display-only pending snapshot for one month;

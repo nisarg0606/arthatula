@@ -364,6 +364,11 @@ header{padding-top:env(safe-area-inset-top)}
 .pending-meta{font-size:12px;color:var(--muted);font-weight:600;text-align:right}
 .pending-note{font-size:12px;color:var(--muted);margin:4px 0 6px}
 .pending-list{display:flex;flex-direction:column}
+.upcoming-section{margin:0 0 16px;padding:4px 16px 8px;border:1px dashed var(--line);border-radius:12px}
+.upcoming-section .month-head{margin-top:8px}
+.upcoming-note{font-size:12px;margin:0 0 6px}
+.upcoming-section .amt-main,.v2-upcoming .v2-amt{color:var(--muted)}
+.v2-upcoming{margin:0 0 16px;padding:4px 12px 8px;border:1px dashed var(--line);border-radius:12px}
 .pending-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
 .pending-main{flex:1 1 auto;display:flex;flex-direction:column;min-width:0}
 .pending-name{font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

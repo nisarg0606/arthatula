@@ -23,6 +23,7 @@
  * must equal the classic actuals to the cent.
  */
 import { MONEY_FIELDS, readState } from "./budget.js";
+import { isCardBill } from "../../js/core/spending.js";
 import { OWNER_ID, ensureV2, scope, newId, getAliases } from "./_v2db.js";
 import { identityKeyOf, namesCollide, planRekeys, planAdoptions } from "./_v2identity.js";
 import { loadCategories, loadTransactions, loadRules, categoryIndex } from "./_v2store.js";
@@ -43,10 +44,11 @@ const FIELD_LABEL = {
   creditCardPayment: "Card payment", otherLoan: "Other loan", oneOffs: "One-off", otherExpenses: "Other expenses"
 };
 const MIRRORED = ["v1exp", "v1bank", "v1actual"];
-const MIRROR_VERSION = "5"; /* 2: rows before the baseline count in reports
+const MIRROR_VERSION = "6"; /* 2: rows before the baseline count in reports
                                 3: unbooked months' bank inflows count as income
                                4: Cybrid outflows count as Sent to India
-                               5: classic cards pair with synced accounts by issuer */
+                               5: classic cards pair with synced accounts by issuer
+                               6: classic "One-off" card bills are not counted */
 
 async function fingerprint(db) {
   const r = await db.prepare(
@@ -284,7 +286,12 @@ export async function mirrorV1(db, opts) {
       share: e.myShare === null || e.myShare === undefined ? null : -Math.round(e.myShare * 100),
       categoryId: cat(e.category),
       accountId: acctExt ? acctByExt[acctExt] || null : (e.card ? cardByName[String(e.card).toLowerCase()] || cardByName[issuerKey(e.card)] || null : null),
-      notes: e.note || "", pending: 0, hidden: 0, exclude: 0, review: 0, v1: e.id
+      /* A classic "One-off" row is a pre-logged card-bill settlement:
+         the PAYMENT of purchases already counted on their own dates
+         (isSpending in js/core/spending.js leaves it out for the same
+         reason). It is copied for the record but counts in no report
+         or budget, so a card purchase is never counted twice. */
+      notes: e.note || "", pending: 0, hidden: 0, exclude: isCardBill(e) ? 1 : 0, review: 0, v1: e.id
     });
   }
   /* Months whose income is already on record through the classic
@@ -517,7 +524,11 @@ export async function compareTotals(db) {
     const copied = (t) => MIRRORED.indexOf(t.source) !== -1 && !(t.source === "v1bank" && t.categoryLocked);
     /* Classic actuals count the daily log from the baseline date; earlier
        expenses are history (they count in reports) and stay out of the gate. */
-    const v2 = summarize(inMonth.filter((t) => copied(t) && !(t.source === "v1exp" && t.date < state.baselineDate)), idx);
+    /* The classic actuals still book card bills under oneOffs, so the
+       gate counts the copied bills back in (they are not counted in
+       v2's own reports). */
+    const asClassic = (t) => (t.source === "v1exp" && t.excludeReports ? Object.assign({}, t, { excludeReports: false }) : t);
+    const v2 = summarize(inMonth.filter((t) => copied(t) && !(t.source === "v1exp" && t.date < state.baselineDate)).map(asClassic), idx);
     const added = summarize(inMonth.filter((t) => !copied(t)), idx);
     return {
       month: m, v1IncomeCents: v1Income, v2IncomeCents: v2.incomeCents, v1SpendingCents: v1Spending, v2SpendingCents: v2.spendingCents,

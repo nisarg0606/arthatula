@@ -80,7 +80,7 @@ export function renderSummary() {
     els.statFreeMonth.className = "ms-stat-value " + (freeMonth < 0 ? "neg" : "pos");
   }
   if (els.statSpentMonth) {
-    els.statSpentMonth.textContent = fmt(spentInMonth(app.state, app.selectedKey));
+    els.statSpentMonth.textContent = fmt(spentInMonth(app.state, app.selectedKey, todayLocal()));
   }
   updateSpentPending();
   renderPacing();

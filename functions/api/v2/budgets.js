@@ -12,16 +12,17 @@
  *        Repeats one month's lines into every later month up to "through"
  *        that has no budget yet.
  */
-import { handleV2, HttpError, cleanCents, cleanMonth, bodyOf } from "../_v2http.js";
+import { handleV2, HttpError, cleanCents, cleanMonth, bodyOf, todayIso } from "../_v2http.js";
 import { loadBudgets, loadTransactions, loadCategories, categoryIndex } from "../_v2store.js";
-import { budgetMonth, monthRange, addMonths } from "../../../js/core/v2/money.js";
+import { budgetMonth, monthRange, addMonths, countedBy } from "../../../js/core/v2/money.js";
 
 export async function monthView(s, month) {
   const { categories } = await loadCategories(s);
   const budgets = await loadBudgets(s);
   const from = addMonths(month, -24) + "-01";
   const txs = await loadTransactions(s, { from, to: month + "-31" });
-  return budgetMonth(month, budgets, txs, categoryIndex(categories));
+  /* Upcoming rows (dated after today) are not spent yet. */
+  return budgetMonth(month, budgets, countedBy(txs, todayIso()), categoryIndex(categories));
 }
 
 export const onRequestGet = (context) => handleV2(context, async ({ s, url }) => monthView(s, cleanMonth(url.searchParams.get("month"))));

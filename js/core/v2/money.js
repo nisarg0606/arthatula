@@ -53,6 +53,14 @@ export function reportLines(tx) {
   return [{ categoryId: tx.categoryId, cents: cents }];
 }
 
+/* The rows that count by `today` (YYYY-MM-DD): anything dated after it
+   is upcoming (a bill due later, a scheduled payment) and counts in no
+   total until its day comes. Without a today every row counts. */
+export function countedBy(transactions, today) {
+  if (!today) return transactions || [];
+  return (transactions || []).filter(function (tx) { return !tx || !tx.date || tx.date <= today; });
+}
+
 /* Income and spending per category for the transactions given (filter
    by date before calling). Spending is reported POSITIVE (a refund in an
    expense category lowers it); income positive. Transfers are skipped.

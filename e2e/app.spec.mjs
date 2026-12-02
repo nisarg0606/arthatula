@@ -404,6 +404,23 @@ test("a merchant rule re-files past expenses and shows in Settings; the pace car
   await expect(page.locator("#statOwedOld")).toContainText("waiting over 4 weeks");
 });
 
+test("a future-dated row shows under Upcoming, not in the log", async ({ page, request }, info) => {
+  const token = await signIn(page, request);
+  const desc = "E2E upcoming " + info.project.name + (info.retry ? " r" + info.retry : "");
+  const d = new Date(Date.now() + 20 * 864e5);
+  const later = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  expect((await request.post("/api/expenses", { headers: { Authorization: "Bearer " + token },
+    data: { date: later, description: desc, amount: 61, category: "Rent" } })).ok()).toBeTruthy();
+  await page.reload();
+  await openTab(page, "daily");
+  await expect(page.locator("#upcomingList")).toContainText(desc);
+  await expect(page.locator("#expenseList .expense-item", { hasText: desc })).toHaveCount(1); /* only the Upcoming copy */
+  await openTab(page, "transactions");
+  await page.fill("#v2Transactions .v2-search", desc);
+  await expect(page.locator("#v2Upcoming .v2-tx", { hasText: desc })).toHaveCount(1);
+  await expect(page.locator("#v2Transactions .v2-tx", { hasText: desc })).toHaveCount(1);
+});
+
 test("add a note to an expense; it stays after a reload and shows in the popup", async ({ page, request }, info) => {
   const token = await signIn(page, request);
   const desc = "E2E loan " + info.project.name;
