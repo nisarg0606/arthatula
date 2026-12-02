@@ -45,8 +45,18 @@ button keeps itself up to date (section 7).
    then choose your **access code** — the password for your app, at
    least 12 characters. Each device stays signed in for 90 days.
 
-That's it. There's no recovery for a forgotten access code, so keep it in
-your password manager.
+That's it. Keep your access code in your password manager. If you forget
+it, the setup secret lets you choose a new one (section 10).
+
+**What your copy gets.** Only the app itself. It starts with an empty
+database: none of the original's data, settings, keys, bank connections
+or devices come with it, and nobody else (including whoever shared the
+app with you) can see what you put in. If Cloudflare offers to make the
+new GitHub repository private, either choice works; updates arrive the
+same way.
+
+**From then on it updates itself** once a day (section 7). You don't
+have to do anything.
 
 ## 2. Put it on your phone
 
@@ -303,7 +313,14 @@ up in the app right away.
 Your copy updates itself. Once a day, a small job in your copy on GitHub
 (**Actions → Update from the original**) brings in what's new in
 Arthatula and saves it to your copy. Cloudflare then redeploys your app
-within a couple of minutes. Your data isn't touched.
+within a couple of minutes. Your data isn't touched, and the app adds any
+new tables it needs by itself.
+
+To see that it works: in your copy on GitHub, open **Actions → Update
+from the original**. Each day's run is listed; a green tick means your
+copy is current (on days with nothing new, the run just says so). A new
+commit named *Update from the original Arthatula* appears whenever it
+brought something in.
 
 - **Update right now:** open your copy on GitHub (Cloudflare created it
   in your account in step 1), go to **Actions → Update from the
@@ -441,6 +458,22 @@ Cloudflare dashboard → **Workers & Pages** → your app → **Settings →
 Variables and Secrets** → edit or add `SETUP_SECRET` → deploy again. Then
 use **Forgot your access code?** with the new secret. The secret is only
 ever checked at first setup and for this reset, so keep it set.
+
+**The deploy failed in Cloudflare.** Open **Workers & Pages** → your
+app → **Deployments** (or **Builds**) and read the last lines of the
+log. If it isn't clear what to fix, delete the half-made app in the
+Cloudflare dashboard and press the Deploy button again. Still stuck?
+Open an issue on [GitHub](https://github.com/nisarg0606/arthatula/issues)
+and paste those last lines.
+
+**My copy isn't updating.** In your copy on GitHub, open **Actions**. If
+it says workflows are turned off, press the green button to turn them on.
+If **Update from the original** shows a red cross, open it: an issue in
+your copy explains what stopped it (usually your own edit to a file the
+update also changes). If you set `AUTO_UPDATE` to `false`, delete that
+variable. GitHub also pauses daily jobs in a repository nobody has
+touched for 60 days; the Actions tab then shows a button to turn it back
+on. To update right now, press **Run workflow** there.
 
 **The badge says "This browser only".** The app can't reach its database. Check
 your connection and reload; if it stays, open the Cloudflare dashboard and

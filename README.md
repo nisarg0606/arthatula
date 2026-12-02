@@ -144,9 +144,16 @@ AI agent (MCP).
 4. On iPhone: Share → **Add to Home Screen**, so it opens full screen
    like an app.
 
-Your data lives only in your own Cloudflare account; nobody else's copy
-can see it. To turn on the AI features, open Settings in the app and
-paste a Gemini key (free at <https://aistudio.google.com/apikey>).
+Your copy starts empty. It gets the app's code and nothing else: none of
+the original's data, settings, keys or bank connections. Your data lives
+only in your own Cloudflare account; nobody else's copy can see it. To
+turn on the AI features, open Settings in the app and paste a Gemini key
+(free at <https://aistudio.google.com/apikey>).
+
+Your copy then **updates itself every day** from this repository, and
+Cloudflare redeploys it a minute later. You don't need to do anything;
+the [guide](docs/GUIDE.md#7-getting-updates) says how to update right
+away, or turn it off.
 
 ## The classic 13-month planner
 
@@ -688,109 +695,31 @@ is treated as the same card.
 as signed integer cents (negative = money out). Each file's header
 documents its routes.
 
-## This deployment: arthatula + the shared database
+## Other ways to run it
 
-The original deployment runs on Cloudflare **Pages** (copies made with
-the Deploy button run as a **Worker** from the same code: `worker.js`
-routes `/api/*` to the same handlers in `functions/`). It is bound to the
-**same D1 database** as the original `monthly-budget` app, so both sites
-show the same data and accept the same access code.
+The Deploy button above is the easy way, and the only one that keeps
+your copy updated by itself. If you'd rather not use it:
 
-`.github/workflows/deploy.yml` deploys it when a pull request is merged
-into `main` (or from Actions → "Test and deploy" → Run workflow). It
-writes the Pages config at deploy time from these repository settings
-(Settings → Secrets and variables → Actions):
+- **From a terminal, without GitHub.** With Node installed, in a copy of
+  this folder: `npx wrangler@4.50.0 login`, then
+  `npx wrangler@4.50.0 deploy` (it creates the database on the first
+  deploy), then `npx wrangler@4.50.0 secret put SETUP_SECRET`. To update later, get the
+  new files and run the deploy again.
+- **Netlify or Vercel (no database).** Import this repository; the build
+  settings are already in `netlify.toml` and `vercel.json`. The API
+  doesn't run there, so the app keeps everything in that one browser
+  ("This browser only" badge).
 
-- secret `CLOUDFLARE_API_TOKEN` (Cloudflare Pages: Edit and D1: Edit)
-- variables `CLOUDFLARE_ACCOUNT_ID`, `D1_DATABASE_ID`, `PAGES_PROJECT`
-
-A fork without them skips the deploy job.
-
-The nightly encrypted database backup stays in the original repo (both
-apps share one database, so one backup covers both).
-
-## Deploy on Cloudflare Pages + D1 (recommended — database mode)
-
-1. **Create the D1 database**
-   - Cloudflare dashboard → Storage & Databases → D1 SQL Database →
-     Create, name it `monthly-budget`; **or** run:
-     `npx wrangler d1 create monthly-budget`
-   - Note the **database ID** it gives you.
-2. **Create the tables** — either apply `schema.sql`:
-   `npx wrangler d1 execute monthly-budget --remote --file=./schema.sql`
-   or paste `schema.sql` into the D1 console. (The API also creates the
-   tables on first request if they're missing.)
-3. **Point `wrangler.toml` at your database** — replace
-   `REPLACE_WITH_YOUR_D1_DATABASE_ID` with the real database ID from step 1.
-   The binding name must stay `DB`.
-4. **Create the Pages project** — dashboard → Workers & Pages → Create →
-   Pages → Connect to Git → pick this repository. Framework preset: *None*.
-   Build command: *leave empty*. Build output directory: `.`
-   (Or deploy with `npx wrangler pages deploy . --project-name arthatula`.)
-5. **Bind the database** (only needed if you deploy via the dashboard
-   without `wrangler.toml`): Pages project → Settings → Bindings → Add →
-   D1 database → variable name `DB` → select `monthly-budget`.
-   Then redeploy once so the binding takes effect.
-6. **Load your numbers** — open the deployed app, check the badge says
-   **Saved**, and either type your figures in or use **Import JSON**
-   with a previously exported `budget-data.json`. Imports save through the
-   API in database mode.
-7. **(Optional) Turn on Gemini** — either add the `GEMINI_API_KEY`
-   secret in the same Settings → Environment variables screen, or paste
-   the key later in the app's own Settings tab (see "Daily expenses +
-   Gemini auto-categorization" above).
-
-### Updating later (pull request → deploy)
-
-The Pages project is a Direct Upload project; GitHub Actions
-(`.github/workflows/deploy.yml`) does the deploying. Every pull request
-and every push to `main` runs the unit tests and the browser tests, and
-**only a commit that came through a merged pull request is deployed.** A
-commit pushed straight to `main` is tested but not shipped; the run shows
-a "Not deployed" warning. So every change, by a person or an AI agent,
-goes: branch → pull request → tests pass → merge → deploy. To redeploy
-`main` by hand, use **Run workflow** on the "Test and deploy" action.
-
-Your data in D1 is untouched by deploys.
-
-### Backups
-
-The nightly encrypted backup of the shared database runs in the original
-`monthly-budget` repository (`.github/workflows/backup.yml` there): it
-exports the database, gzips it, encrypts it with AES-256 using that repo's
-`BACKUP_PASSPHRASE` secret, and keeps the encrypted file as a workflow
-artifact for 90 days. Both apps use the same database, so that one backup
-covers this app too.
-
-To restore, download an artifact from the backup run, then:
-
-```
-openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in budget-YYYY-MM-DD.sql.gz.enc -out backup.sql.gz
-gunzip backup.sql.gz   # backup.sql recreates every table and row
-```
-
-D1 also keeps its own point-in-time history ("Time Travel") for recent days.
-
-## Deploy on Netlify (static, local-only mode)
-
-1. Netlify → Add new site → Import an existing project → pick this repo.
-2. Build command: *leave empty*. Publish directory: `.` (already set in
-   `netlify.toml`).
-3. Deploy. The API/D1 parts don't run on Netlify, so the app automatically
-   uses its localStorage fallback ("This browser only" badge).
-
-## Deploy on Vercel (static, local-only mode)
-
-1. Vercel → Add New → Project → import this repo.
-2. Framework preset: *Other*. Build command and output directory are
-   already set in `vercel.json` (static, output `.`).
-3. Deploy. As with Netlify, the app runs in local-only mode on Vercel.
+Maintaining the original deployment (Cloudflare Pages, its shared
+database, backups, and what every release means for the copies) is
+covered in [docs/MAINTAINING.md](docs/MAINTAINING.md).
 
 ## Run locally
 
 - Just the frontend (local-only mode):
   `python3 -m http.server 8000` and open <http://localhost:8000>
-- Full stack incl. D1: `npx wrangler pages dev .` (uses a local D1).
+- Full stack incl. D1: put `SETUP_SECRET=anything` in a `.dev.vars` file,
+  then `npx wrangler@4.50.0 dev --local` (a fresh, empty local database).
 - README screenshots: `node tools/readme-screenshots.mjs` starts a throwaway
   local copy with made-up sample data and rewrites `docs/screenshots/`
   (needs `cd e2e && npm ci` and `cwebp`).
