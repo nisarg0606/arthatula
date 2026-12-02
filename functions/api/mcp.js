@@ -142,7 +142,7 @@ const TOOLS = [
   },
   {
     name: "add_expense",
-    description: "Add one expense to the daily log. Without a category it is auto-categorized (merchant rules, then Gemini when configured, else keyword rules). The month's actuals re-roll automatically. myShare (optional) is the owner's portion of a shared expense, in dollars.",
+    description: "Add one expense to the daily log. Without a category it is auto-categorized (merchant rules, then Gemini when configured, else keyword rules). The month's actuals re-roll automatically. myShare (optional) is the owner's portion of a shared expense, in dollars. Category One-off means a card-bill payment: it is shown but never counted as spending, so file a real purchase under its own category.",
     inputSchema: {
       type: "object",
       properties: {
@@ -256,7 +256,7 @@ const TOOLS = [
   },
   {
     name: "get_budget_status",
-    description: "Budget vs. actual for one month in the money model: per category planned, rolled-over, spent and remaining cents, plus totals.",
+    description: "Budget vs. actual for one month in the money model: per category planned, rolled-over, spent and remaining cents, plus totals. Spent leaves out classic One-off card bills (they pay for purchases already counted) and rows dated after today (upcoming).",
     inputSchema: {
       type: "object",
       properties: { month: { type: "string", description: "YYYY-MM" } },

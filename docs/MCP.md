@@ -154,6 +154,16 @@ worth knowing:
 - **Plan vs. actual:** the plan is a forecast by *pay month* (cash);
   the expense log records spending by *charge date*. Never add the two
   together.
+- **Card bills count once.** A card purchase is spending on its own
+  date. The bill that pays it is not: the bank's payment is a *Credit
+  card payment* transfer, and a bill logged with `add_expense` in the
+  **One-off** category is shown but never counted (it appears in
+  `list_transactions` with `excludeReports: true`). Don't file a genuine
+  purchase as One-off; use its real category.
+- **Dated after today = upcoming.** An expense or transaction dated
+  after today counts in no spending, budget or report total until its
+  day comes; the app lists it under **Upcoming**. `list_expenses` and
+  `list_transactions` still return it.
 - **Pending charges are display-only** (`list_pending_charges`): they
   are not expenses and never count in spent/actuals/balances until
   they post.
@@ -306,7 +316,8 @@ worth knowing:
 
 - **`get_budget_status`** — Budget vs. actual for one `month`: per
   category planned, rolled-over, spent and remaining (cents), plus
-  totals.
+  totals. Spent leaves out One-off card bills and rows dated after
+  today.
 - **`set_budget`** — Set one category's planned amount for one month
   (cents; set `0` to remove the line). The category is a name from
   `list_categories` or an id.
@@ -341,7 +352,8 @@ worth knowing:
 
 - **`get_reports`** — `kind: "summary"` (one month's
   income/spending/net, budget comparison, biggest categories),
-  `"cashflow"` (income vs. spending per month over a range), or
+  `"cashflow"` (income vs. spending per month over a range; both
+  leave out One-off card bills and rows dated after today), or
   `"forecast"` (projected balances from budgets, goals and recurring
   items).
 - **`get_net_worth`** — Current assets/liabilities/net, the daily

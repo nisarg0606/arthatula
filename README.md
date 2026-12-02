@@ -196,6 +196,27 @@ and amount, and the category fills in automatically — you can always
 override it before or after saving. Entries are grouped by day and
 month with per-day and per-month totals, and can be edited or deleted.
 
+**Upcoming.** An entry dated after today (a scheduled payment, a card bill
+logged on its due date) is listed in an **Upcoming** box above the log,
+soonest first, and counts toward nothing (Spent so far, Pace, the
+dashboard charts, the Daily tab's totals, Budget, Reports, Cash flow)
+until its day comes. The Transactions tab has the same box. The *To
+review*, AI-checked and Hidden queues still show every date.
+
+**Card bills count once.** A card purchase counts as spending on the day
+you made it. The bill that pays for it is not spending:
+- the real payment from your bank is a **Credit card payment**, a transfer,
+  so no report counts it;
+- a bill you log yourself in the **One-off** category (for example
+  "Amex bill — due Dec 5") stays in the log, marked *card bill, not
+  counted*, and is left out of every spending total (`isSpending` /
+  `isCardBill` in `js/core/spending.js`). It is copied to the money model
+  with `excludeReports` set, so Budget, Reports and Cash flow leave it out
+  too. Use another category for a genuine one-off purchase.
+
+The classic planner's monthly actuals still book One-off bills under
+**One-off expenses**, because the planner is a cash plan by pay month.
+
 **Rollup rule (chosen approach):** daily expenses are *synced* into
 `monthly_actuals`. For any month that has daily entries, the daily log
 is authoritative for that month's actual **expense** fields — each
@@ -543,6 +564,14 @@ Dashboard opens with an Overview, and Settings gains categories, rules,
 market data, export and a migration check. The classic tabs (Month
 editor, Daily, Cards, Bank) keep working unchanged; on wide screens they
 sit under **More** at the end of the tab bar.
+
+**What counts.** Reports, budgets and cash flow count a transaction
+unless it is hidden, pending, marked *Not counted* (`excludeReports`), a
+transfer (Transfer, Credit card payment, Repayment, Investments), or dated
+after today (`countedBy` in `js/core/v2/money.js`). Classic One-off card
+bills arrive *Not counted*: they pay for purchases that are already
+counted. Dated-after-today rows sit in the Transactions tab's **Upcoming**
+box until their day.
 
 **Dashboard extras.** The Overview's **Heads up** list flags categories
 over budget and big expenses from the last 7 days (at least 3× your
