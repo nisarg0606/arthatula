@@ -4,7 +4,10 @@
  * own first commit, then Cloudflare's upload with wrangler.toml edited).
  * Covers the first update, workflow files held back or included, the
  * next update starting from the recorded commit, nothing to do, and a
- * clash with the copy's own edit (nothing committed).
+ * clash with the copy's own edit (nothing committed). Then: a copy made
+ * while a newer change was being merged (its first update must start
+ * from the version it holds, not the newest one by the clock), and a
+ * GitHub fork (shared history: starts from the common ancestor).
  * Run: node tests/upstream-sync.test.mjs — needs git and bash.
  */
 import assert from "node:assert/strict";
@@ -33,10 +36,10 @@ function write(dir, files) {
   }
 }
 function commit(dir, files, msg, author) { write(dir, files); git(dir, ["add", "-A"], author); git(dir, ["commit", "-qm", msg], author); }
-function sync(includeWorkflows = false) {
-  git(copy, ["fetch", "-q", up, "main"]);
+function sync(includeWorkflows = false, copyDir = copy, upDir = up) {
+  git(copyDir, ["fetch", "-q", upDir, "main"]);
   const out = join(root, "out"); writeFileSync(out, "");
-  execFileSync("bash", [script, "FETCH_HEAD", String(includeWorkflows)], { cwd: copy,
+  execFileSync("bash", [script, "FETCH_HEAD", String(includeWorkflows)], { cwd: copyDir,
     env: { ...process.env, GITHUB_OUTPUT: out, GIT_CONFIG_GLOBAL: "/dev/null",
       GIT_AUTHOR_NAME: "bot", GIT_AUTHOR_EMAIL: "bot@x", GIT_COMMITTER_NAME: "bot", GIT_COMMITTER_EMAIL: "bot@x" } });
   return Object.fromEntries(readFileSync(out, "utf8").trim().split("\n").map(l => l.split(/=(.*)/).slice(0, 2)));
@@ -88,6 +91,39 @@ try {
   assert.equal(git(copy, ["rev-parse", "HEAD"]), before);
   assert.equal(git(copy, ["status", "--porcelain"]), "");
   assert.equal(read("app.js"), "my app\n");
+
+  // A copy made while a change was being merged: Cloudflare uploaded v2's
+  // files, but by the time its commit is dated, v3 is already on main.
+  // Going by the clock alone would take v3 as the start, so the first
+  // update would leave v3's change out (or clash). By content it's v2.
+  const up2 = join(root, "up2"), copy2 = join(root, "copy2");
+  mkdirSync(up2); mkdirSync(copy2);
+  git(up2, ["init", "-qb", "main"]);
+  commit(up2, { "app.js": "a\nb\nc\n", "lib.js": "1\n", "worker.js": "w\n", "wrangler.toml": toml("") }, "v1");
+  commit(up2, { "lib.js": "2\n" }, "v2"); // the copy holds this version
+  const v2tree = { "app.js": "a\nb\nc\n", "lib.js": "2\n", "worker.js": "w\n" };
+  commit(up2, { "lib.js": "3\n" }, "v3"); // merged while the upload ran
+  git(copy2, ["init", "-qb", "main"]);
+  commit(copy2, { "README.md": "hi\n" }, "Initial commit", "me <me@example.com>");
+  commit(copy2, { ...v2tree, "wrangler.toml": toml('database_id = "mine"') },
+    "Uploading template.", "cloudflare-workers-and-pages[bot] <bot@cloudflare.com>");
+  commit(up2, { "app.js": "a\nB\nc\n" }, "v4");
+  assert.deepEqual(sync(false, copy2, up2), { status: "updated", workflows: "" });
+  assert.equal(readFileSync(join(copy2, "lib.js"), "utf8"), "3\n", "v3's change arrives too");
+  assert.equal(readFileSync(join(copy2, "app.js"), "utf8"), "a\nB\nc\n");
+  assert.match(readFileSync(join(copy2, "wrangler.toml"), "utf8"), /database_id = "mine"/);
+  assert.deepEqual(sync(false, copy2, up2), { status: "current" });
+
+  // A GitHub fork shares the original's history: the common ancestor is
+  // the start, and the fork's own edit elsewhere stays.
+  const fork = join(root, "fork");
+  execFileSync("git", ["clone", "-q", "-b", "main", up2, fork], { env: { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null" } });
+  commit(fork, { "mine.txt": "my note\n" }, "my note", "me <me@example.com>");
+  commit(up2, { "lib.js": "5\n" }, "v5");
+  assert.deepEqual(sync(false, fork, up2), { status: "updated", workflows: "" });
+  assert.equal(readFileSync(join(fork, "lib.js"), "utf8"), "5\n");
+  assert.equal(readFileSync(join(fork, "mine.txt"), "utf8"), "my note\n");
+  assert.deepEqual(sync(false, fork, up2), { status: "current" });
   console.log("upstream-sync: all passed");
 } finally {
   rmSync(root, { recursive: true, force: true });
